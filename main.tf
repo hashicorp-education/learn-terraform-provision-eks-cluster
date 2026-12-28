@@ -5,8 +5,7 @@ provider "aws" {
   region = var.region
 }
 
-# Filter out local zones, which are not currently supported 
-# with managed node groups
+# Filter out Local Zones
 data "aws_availability_zones" "available" {
   filter {
     name   = "opt-in-status"
@@ -52,52 +51,31 @@ module "eks" {
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 21.0"
 
-  name    = local.cluster_name
+  name               = local.cluster_name
   kubernetes_version = "1.37"
 
   upgrade_policy = {
     support_type = "STANDARD"
   }
 
+  # EKS Auto Mode launches, scales, and patches the nodes. It also includes Pod
+  # networking, block storage, and load balancing, so the cluster needs no node
+  # groups and no add-ons for those features.
+  compute_config = {
+    enabled    = true
+    node_pools = ["general-purpose", "system"]
+  }
+  enable_auto_mode_block_storage_policy_v2 = true
+
+  # Auto Mode adds nodes when Pods need them. Metrics Server gives the new
+  # cluster its first Pods, so nodes are running when the apply finishes.
   addons = {
-    coredns                = {}
-    eks-pod-identity-agent = {
-      before_compute = true
-    }
-    kube-proxy             = {}
-    vpc-cni                = {
-      before_compute = true
-    }
+    metrics-server = {}
   }
 
-  endpoint_public_access           = true
+  endpoint_public_access                   = true
   enable_cluster_creator_admin_permissions = true
 
   vpc_id     = module.vpc.vpc_id
   subnet_ids = module.vpc.private_subnets
-
-  eks_managed_node_groups = {
-    one = {
-      name = "node-group-1"
-
-      instance_types = ["t3.small"]
-
-      min_size     = 1
-      max_size     = 3
-      desired_size = 2
-    }
-
-    two = {
-      name = "node-group-2"
-
-      instance_types = ["t3.small"]
-
-      min_size     = 1
-      max_size     = 2
-      desired_size = 1
-    }
-  }
-
-
 }
-
